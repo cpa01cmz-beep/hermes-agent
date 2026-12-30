@@ -34,6 +34,7 @@ import { chatOfItem, downloadItem, openFileItem, openItemChat } from './library-
 import {
   activeFilters,
   browseItems,
+  browseScope,
   bulkBrowse,
   initialBrowse,
   LibraryBrowse,
@@ -279,9 +280,16 @@ export function LibraryPage(props: ComponentProps<'section'>) {
   const filters = reconcileBrowse(chats, browse)
   const ordered = useMemo(() => browseItems(items, chats, filters), [items, chats, filters])
 
+  // The browse filters decide which files a search may read; its sort is only a display order, so
+  // the newest files are still the ones the 200-file cap keeps.
+  const searchable = useMemo(
+    () => (filters.sort === 'newest' ? ordered : [...ordered].sort((a, b) => b.timestamp - a.timestamp)),
+    [filters.sort, ordered]
+  )
+
   const typed = useDeferredValue(searchText).trim()
   const query = normalize(typed)
-  const inside = useLibraryTextSearch(items, chats, typed)
+  const inside = useLibraryTextSearch(searchable, chats, typed, browseScope(filters))
 
   const refreshItems = useCallback(() => {
     inside.clear()
