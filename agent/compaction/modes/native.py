@@ -1112,7 +1112,7 @@ def _compress_context_via_codex_app_server(
     from agent.compaction.ui.telemetry import _emit_bypassed_attempt_telemetry
     from agent.context_engine import ContextEngine  # the pre-package flat module defines it too
     from agent.compaction.conversation_compression import (
-        COMPACTION_STATUS, _emit_compaction_done, _existing_system_prompt, _swallow,
+        COMPACTION_STATUS, COMPACTION_UNCHANGED_STATUS, _emit_compaction_done, _existing_system_prompt, _swallow,
     )
     from agent.compaction.persistence.locks import _CompressionActivityHeartbeat
     from agent.tool_guardrails import _reset_read_dedup_caches
@@ -1163,6 +1163,8 @@ def _compress_context_via_codex_app_server(
         _activity_heartbeat.stop("context compression failed")
         # Same class shape as the Hermes route's raising exits; the caller still gets the original error.
         _record("aborted", f"exception:{type(exc).__name__}")
+        if not force:  # manual /compress closes with its own result
+            _emit_compaction_done(agent, COMPACTION_UNCHANGED_STATUS)
         raise
     failed = bool(result.interrupted or result.error)
     _activity_heartbeat.stop("context compression failed" if failed else "context compression completed")
@@ -1176,6 +1178,8 @@ def _compress_context_via_codex_app_server(
         # threshold. Without a brake the next turn retries immediately.
         _record_codex_compaction_failure(agent, str(result.error or "compaction interrupted"))
         _record("failed", "codex_compaction_failed")
+        if not force:
+            _emit_compaction_done(agent, COMPACTION_UNCHANGED_STATUS)
         return messages, _existing_system_prompt(agent, system_message)
     with _swallow('codex compaction bookkeeping failed', exc_info=True):
         from agent.codex_runtime import _record_codex_app_server_compaction, _record_codex_app_server_usage
@@ -1192,7 +1196,5 @@ def _compress_context_via_codex_app_server(
     )
     existing_prompt = _existing_system_prompt(agent, system_message)
     _record("committed", None, method="provider")
-    # Terminal edge only on success — failure/interrupt paths above return
-    # without it, matching the main compress_context() gating.
     _emit_compaction_done(agent)
     return messages, existing_prompt
