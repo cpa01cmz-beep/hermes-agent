@@ -1,0 +1,30 @@
+name: proof-tinyasr
+on:
+  push:
+    branches: ['proof/tinyasr-run2']
+permissions:
+  contents: read
+jobs:
+  leg:
+    name: ${{ matrix.os }} ${{ matrix.leg }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, blacksmith-12vcpu-macos-latest, macos-15-intel, blacksmith-16vcpu-windows-2025, windows-11-arm]
+        leg: [fresh, update, keep]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, sparse-checkout: .github/proof }
+      - name: Drive a real install
+        if: runner.os != 'Windows'
+        run: python3 -u .github/proof/drive.py ${{ matrix.leg }} ff2d3e618e215dd2a507d5b97516b617629f2b46 ec931a8e9afc5af794975829e9f020da42f2233f proof/tinyasr-head2
+      - name: Drive a real install (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        env: { PYTHONIOENCODING: utf-8 }
+        run: python -u .github/proof/drive.py ${{ matrix.leg }} ff2d3e618e215dd2a507d5b97516b617629f2b46 ec931a8e9afc5af794975829e9f020da42f2233f proof/tinyasr-head2
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with: { name: "${{ matrix.os }}-${{ matrix.leg }}", path: "${{ runner.temp }}/leg/*.log", retention-days: 7 }
